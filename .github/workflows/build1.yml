@@ -1,0 +1,50 @@
+name: build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - fix/a19-terminus-socket
+      - main
+
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Build lara (unsigned)
+        run: |
+          xcodebuild \
+            -project lara.xcodeproj \
+            -scheme lara \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath /tmp/lara_dd \
+            build \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Package IPA
+        run: |
+          APP=$(find /tmp/lara_dd/Build/Products/Release-iphoneos -name "lara.app" -type d | head -1)
+          if [ -z "$APP" ]; then
+            echo "lara.app not found"
+            exit 1
+          fi
+          rm -rf /tmp/lara_pkg
+          mkdir -p /tmp/lara_pkg/Payload
+          cp -R "$APP" /tmp/lara_pkg/Payload/
+          cd /tmp/lara_pkg
+          zip -qry lara.ipa Payload
+          ls -lh lara.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: lara-ipa
+          path: /tmp/lara_pkg/lara.ipa
+          retention-days: 7
